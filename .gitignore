@@ -24,3 +24,7 @@ lib/
 *.dylib
 *.dll
 *.exe
+
+
+build-*/
+**.env.local**

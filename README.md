@@ -11,6 +11,7 @@ etc.) without requiring users to build the SDK from source.
 
 | Example | Description |
 | --- | --- |
+| [`agent_dispatch`](agent_dispatch/) | A stand-in robot that dispatches a named agent into its room on a key press with `AgentDispatchClient`. |
 | [`basic_room`](basic_room/) | Connects to a room and publishes synthetic audio and video tracks. |
 | [`frame_metadata`](frame_metadata/) | Publishes and consumes video frames with frame metadata such as IDs, timestamps, and user data. |
 | [`hello_livekit/receiver`](hello_livekit/receiver/) | Subscribes to the sender example's video and data tracks. |
