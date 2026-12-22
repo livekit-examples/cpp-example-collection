@@ -59,6 +59,7 @@ int main(int argc, char* argv[]) {
 
   livekit::initialize(livekit::LogLevel::Warn);
   Room room;
+  // note: dynacast is a publisher only setting.
   Delegate delegate;
   room.setDelegate(&delegate);
   if (!room.connect(url, token, RoomOptions{})) {
