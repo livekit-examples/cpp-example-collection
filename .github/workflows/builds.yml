@@ -7,17 +7,35 @@ on:
     branches: ["main"]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
 jobs:
+  license-check:
+    name: License Check
+    uses: ./.github/workflows/license_check.yml
+    permissions:
+      contents: read
+
+  pin-check:
+    name: Pin Check
+    uses: ./.github/workflows/pin_check.yml
+    permissions:
+      contents: read
+
   build:
+    needs:
+      - license-check
+      - pin-check
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: ubuntu-latest
-            name: linux-x64
+            name: ubuntu-24.04-x64
           - os: macos-latest
             name: macos-arm64
           - os: windows-latest
@@ -25,10 +43,12 @@ jobs:
 
     name: Build (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
       # ---------- deps ----------
       - name: Install deps (Ubuntu)
@@ -40,7 +60,14 @@ jobs:
           sudo apt-get install -y \
             cmake ninja-build pkg-config \
             protobuf-compiler libprotobuf-dev \
+            libasound2-dev libpulse-dev \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev \
+            libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
+            libdrm-dev libgbm-dev libgl1-mesa-dev libgles2-mesa-dev \
+            libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev \
+            libpipewire-0.3-dev libwayland-dev libdecor-0-dev liburing-dev \
             libssl-dev \
+            libspdlog-dev \
             curl
 
       - name: Install deps (macOS)
@@ -50,6 +77,7 @@ jobs:
           set -eux
           brew update
           brew install cmake ninja protobuf
+          brew install spdlog
 
       - name: Install deps (Windows)
         if: runner.os == 'Windows'
@@ -60,7 +88,7 @@ jobs:
 
       - name: Setup MSVC (Windows)
         if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:
           arch: x64
 
@@ -151,7 +179,7 @@ jobs:
 
       # ---------- upload build output ----------
       - name: Upload binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: basic_room-${{ matrix.name }}
           path: |
