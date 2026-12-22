@@ -19,7 +19,9 @@
 /// (or set LIVEKIT_URL and LIVEKIT_TOKEN). Use a different identity than the
 /// publisher.
 
+#include <atomic>
 #include <chrono>
+#include <csignal>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
@@ -31,6 +33,18 @@
 #include "livekit/remote_data_track.h"
 
 using namespace livekit;
+
+std::atomic<bool> g_running{true};
+
+void handleSignal(int) { g_running.store(false); }
+
+// Sleeps for the given time, but returns early after Ctrl+C.
+void sleepWhileRunning(std::chrono::milliseconds duration) {
+  const auto deadline = std::chrono::steady_clock::now() + duration;
+  while (g_running.load() && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+}
 
 // Remembers the publisher's data track when the room announces it.
 class Delegate : public RoomDelegate {
@@ -57,10 +71,15 @@ int main(int argc, char* argv[]) {
     return 1;
   }
 
+  std::signal(SIGINT, handleSignal);
+#ifdef SIGTERM
+  std::signal(SIGTERM, handleSignal);
+#endif
+
   livekit::initialize(livekit::LogLevel::Warn);
+  Delegate delegate; // declared before room so that it outlives it
   Room room;
   // note: dynacast is a publisher only setting.
-  Delegate delegate;
   room.setDelegate(&delegate);
   if (!room.connect(url, token, RoomOptions{})) {
     std::cerr << "Failed to connect\n";
@@ -69,11 +88,11 @@ int main(int argc, char* argv[]) {
 
   std::cout << "waiting for the publisher's data track...\n";
   std::shared_ptr<RemoteDataTrack> track;
-  while (!(track = delegate.track())) {
+  while (g_running.load() && !(track = delegate.track())) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }
 
-  while (true) { // runs until Ctrl+C
+  while (g_running.load()) { // runs until Ctrl+C
     auto result = track->subscribe();
     if (!result) {
       std::cerr << "Subscribe failed: " << result.error().message << "\n";
@@ -88,10 +107,15 @@ int main(int argc, char* argv[]) {
       }
     });
 
-    std::this_thread::sleep_for(std::chrono::seconds(3));
+    sleepWhileRunning(std::chrono::seconds(3));
     stream->close(); // unsubscribe; wakes the blocked read()
     reader.join();
     std::cout << ">>> UNSUBSCRIBED\n";
-    std::this_thread::sleep_for(std::chrono::seconds(3));
+    sleepWhileRunning(std::chrono::seconds(3));
   }
+
+  std::cout << "disconnecting\n";
+  room.disconnect();
+  livekit::shutdown();
+  return 0;
 }

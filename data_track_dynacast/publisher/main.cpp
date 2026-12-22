@@ -21,7 +21,9 @@
 /// (or set LIVEKIT_URL and LIVEKIT_TOKEN). Use a different identity than the
 /// subscriber.
 
+#include <atomic>
 #include <chrono>
+#include <csignal>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -31,6 +33,10 @@
 
 using namespace livekit;
 
+std::atomic<bool> g_running{true};
+
+void handleSignal(int) { g_running.store(false); }
+
 int main(int argc, char* argv[]) {
   std::string url = argc >= 3 ? argv[1] : (std::getenv("LIVEKIT_URL") ? std::getenv("LIVEKIT_URL") : "");
   std::string token = argc >= 3 ? argv[2] : (std::getenv("LIVEKIT_TOKEN") ? std::getenv("LIVEKIT_TOKEN") : "");
@@ -38,6 +44,11 @@ int main(int argc, char* argv[]) {
     std::cerr << "LIVEKIT_URL and LIVEKIT_TOKEN (or <ws-url> <token>) are required\n";
     return 1;
   }
+
+  std::signal(SIGINT, handleSignal);
+#ifdef SIGTERM
+  std::signal(SIGTERM, handleSignal);
+#endif
 
   livekit::initialize(livekit::LogLevel::Warn);
   Room room;
@@ -55,7 +66,7 @@ int main(int argc, char* argv[]) {
   }
   auto track = publish_result.value();
 
-  for (int i = 1;; ++i) { // runs until Ctrl+C
+  for (int i = 1; g_running.load(); ++i) { // runs until Ctrl+C
     const std::string text = "frame " + std::to_string(i);
     if (!track->hasSubscribers()) {
       std::cout << "skipped " << text << " (no subscribers, dynacast paused)\n";
@@ -69,4 +80,9 @@ int main(int argc, char* argv[]) {
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(250));
   }
+
+  std::cout << "disconnecting\n";
+  room.disconnect();
+  livekit::shutdown();
+  return 0;
 }
